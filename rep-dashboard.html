@@ -703,13 +703,18 @@
     .tr-table td > span, .tr-table td.tr-calc, .tr-table td.tr-name, #trPriceTable td { padding: 8px 10px; }
     .tr-table td.tr-calc { color: var(--muted); background: rgba(128,128,128,0.08); }
     .tr-table td.tr-name, .tr-total td { font-weight: 600; }
-    .tr-leads th:first-child, .tr-leads td:first-child { position: sticky; left: 0; }
-    .tr-leads th:first-child { z-index: 3; }
-    .tr-leads td:first-child { z-index: 1; background: #17233c; display: flex; align-items: center; }
-    .tr-leads td:first-child input { font-weight: 600; min-width: 190px; }
+    .tr-box { display: flex; align-items: center; }
+    .tr-box input, .tr-box select { flex: 1; }
     .tr-link { color: var(--gold); padding: 0 6px; font-size: 12px; }
-    .tr-linkcell { display: flex; align-items: center; }
-    .tr-linkcell input { flex: 1; }
+    .tr-table td { vertical-align: middle; }
+    .tr-leads th:first-child, .tr-leads td:first-child { position: sticky; left: 0; }
+    .tr-leads th:first-child { z-index: 3; text-align: center; }
+    .tr-leads td:first-child { z-index: 1; background: #17233c; border-right: 1px solid rgba(128,128,128,0.25); }
+    .tr-leads td:first-child .tr-box { position: relative; }
+    .tr-leads td:first-child input { font-weight: 600; min-width: 270px; text-align: center; padding: 6px 24px; }
+    .tr-leads td:first-child .tr-link { position: absolute; right: 0; }
+    .tr-table .tr-blank { opacity: 0.3; }
+    .tr-table td:hover .tr-blank, .tr-table .tr-blank:focus { opacity: 1; }
     .tr-leads td[data-k="_value"], .tr-leads td[data-k="_status"], .tr-leads td[data-k="dateAdded"] { background: rgba(128,128,128,0.08); color: var(--muted); }
     .tr-leads td[data-status="OVERDUE"] { background: rgba(224,85,85,0.3); color: var(--white); font-weight: 600; }
     .tr-leads td[data-status="Today"], .tr-leads td[data-status="Set a date"] { background: rgba(196,146,42,0.25); color: var(--white); }

@@ -39,9 +39,9 @@
   const SOURCES = ['Google Maps', 'Referral', 'Walk-in', 'Web form', 'Social', 'Ad', 'Auto generator', 'Other'];
 
   const LEAD_COLS = [
-    { k: 'businessName', t: 'Business name', type: 'name', w: 230 },
+    { k: 'businessName', t: 'Business name', type: 'name', w: 280 },
     { k: 'websiteUrl', t: 'Website link', type: 'url', w: 210 },
-    { k: 'industry', t: 'Industry', type: 'list', list: INDUSTRIES, w: 140 },
+    { k: 'industry', t: 'Industry', type: 'list', list: INDUSTRIES, w: 200 },
     { k: 'timeInBusiness', t: 'Time in business', w: 170 },
     { k: 'area', t: 'Area', w: 150 },
     { k: 'address', t: 'Address', type: 'address', w: 240 },
@@ -50,7 +50,7 @@
     { k: 'email', t: 'Email', type: 'email', w: 170 },
     { k: 'rating', t: 'Google rating', type: 'number', w: 80 },
     { k: 'reviews', t: 'Reviews', type: 'number', w: 80 },
-    { k: 'website', t: 'Website?', type: 'select', list: ['No', 'Weak', 'Yes'], w: 90 },
+    { k: 'website', t: 'Website quality', type: 'select', list: ['No', 'Weak', 'Yes'], w: 130 },
     { k: 'runningAds', t: 'Running ads?', type: 'select', list: ['No', 'Yes', 'Unknown'], w: 105 },
     { k: 'flag', t: 'The one flag', w: 240 },
     { k: 'leadSource', t: 'Source', type: 'select', list: SOURCES, w: 140 },
@@ -183,10 +183,12 @@
         if (col.type === 'list') ctl.setAttribute('list', 'trIndustries');
       }
       if (col.type !== 'calc') ctl.addEventListener('change', () => onLeadEdit(id, col, ctl.value));
-      td.appendChild(ctl);
+      // The wrapper does the flex layout. A table cell itself must stay a table
+      // cell, or neighbouring cells merge and every column after them shifts.
+      const box = el('div', { class: 'tr-box' }, [ctl]);
+      td.appendChild(box);
       if (col.type === 'url' || col.type === 'address') {
-        td.className = 'tr-linkcell';
-        td.appendChild(el('a', { class: 'tr-link', target: '_blank', rel: 'noopener',
+        box.appendChild(el('a', { class: 'tr-link', target: '_blank', rel: 'noopener',
           text: col.type === 'url' ? 'Open ↗' : 'Map ↗' }));
       }
       tr.appendChild(td);
@@ -219,6 +221,7 @@
         a.hidden = !href;
         if (href) a.href = href;
       }
+      ctl.classList.toggle('tr-blank', v === '');
       ctl.title = String(v);
       ctl.disabled = !(editable || claimable);
     });
@@ -226,7 +229,7 @@
     if (l.sourceUrl && /^https?:\/\//i.test(l.sourceUrl)) {
       if (!link) {
         link = el('a', { class: 'tr-link', target: '_blank', rel: 'noopener', title: 'Open listing', text: '↗' });
-        row.cells[0].td.appendChild(link);
+        row.cells[0].td.firstChild.appendChild(link);
       }
       link.href = l.sourceUrl;
     }
