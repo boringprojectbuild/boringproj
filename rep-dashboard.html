@@ -707,7 +707,9 @@
     .tr-leads th:first-child { z-index: 3; }
     .tr-leads td:first-child { z-index: 1; background: #17233c; display: flex; align-items: center; }
     .tr-leads td:first-child input { font-weight: 600; min-width: 190px; }
-    .tr-link { color: var(--gold); padding: 0 6px; }
+    .tr-link { color: var(--gold); padding: 0 6px; font-size: 12px; }
+    .tr-linkcell { display: flex; align-items: center; }
+    .tr-linkcell input { flex: 1; }
     .tr-leads td[data-k="_value"], .tr-leads td[data-k="_status"], .tr-leads td[data-k="dateAdded"] { background: rgba(128,128,128,0.08); color: var(--muted); }
     .tr-leads td[data-status="OVERDUE"] { background: rgba(224,85,85,0.3); color: var(--white); font-weight: 600; }
     .tr-leads td[data-status="Today"], .tr-leads td[data-status="Set a date"] { background: rgba(196,146,42,0.25); color: var(--white); }
@@ -968,9 +970,11 @@ src="https://www.facebook.com/tr?id=1010233811838344&ev=PageView&noscript=1"
                 <p><b>After every contact.</b> Update Stage, Last contact, Touches, Next step and Next follow-up the same day.</p>
                 <p><b>Saving.</b> Every cell saves as soon as you leave it. Grey columns fill themselves in.</p>
                 <p><b>Claiming a lead.</b> Pick your name under Assigned to. Then you can edit it.</p>
+                <p><b>The 9-touch rule.</b> Plan on 9 touches to close: calls, texts, emails and visits. Add one to Touches each time and always set the next follow-up. The goal of a call is the relationship, not a close over the phone.</p>
+                <p><b>A no today.</b> "Not now" goes to Nurture, not Lost. Keep checking in so they know who to call when they are ready. If they ask us to stop, mark Lost and stop.</p>
                 <p><b>When you win.</b> Set Stage to Won, then add the business on Clients.</p>
                 <p><b>Fridays.</b> Fill in Calls, Meetings and Quotes on Scorecard. Closes count themselves from the clients you can see.</p>
-                <p><b>Rules.</b> Lead with one flag. Up to 3 touches, then move to Nurture. No leads from a current or past employer.</p>
+                <p><b>Rules.</b> Lead with one flag. No leads from a current or past employer.</p>
                 <p><b>Stages</b></p>
                 <ul id="trStageList"></ul>
               </div>
@@ -987,6 +991,10 @@ src="https://www.facebook.com/tr?id=1010233811838344&ev=PageView&noscript=1"
                   <option value="Set a date">Set a date</option>
                   <option value="Upcoming">Upcoming</option>
                   <option value="Closed">Closed</option>
+                </select>
+                <select id="trAge" aria-label="Filter by time in business">
+                  <option value="">Any age</option>
+                  <option value="new">New businesses only</option>
                 </select>
                 <span class="tr-count" id="trCount"></span>
                 <button class="tr-btn" id="trExport" type="button">Export CSV</button>

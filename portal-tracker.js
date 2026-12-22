@@ -25,22 +25,26 @@
   // leaderboard and the automated lead intake keep working.
   const STAGES = [
     ['Not Contacted', 'New', 'Logged, not contacted yet'],
-    ['Reached Out', 'Attempted', 'Called or texted, no real conversation'],
+    ['Reached Out', 'Attempted', 'Called, texted or stopped by, no real conversation yet'],
     ['Interested', 'Talking', 'Had a conversation'],
     ['Meeting set', 'Meeting set', 'Date and time booked'],
     ['Proposal Sent', 'Quoted', 'Price sent, follow-up date required'],
     ['Won', 'Won', 'Signed and first payment received'],
-    ['Dead', 'Lost', 'Said no'],
-    ['Nurture', 'Nurture', 'Not now; retry in 60 to 90 days']
+    ['Dead', 'Lost', 'Asked us to stop, or the business closed'],
+    ['Nurture', 'Nurture', 'Not now. Keep the relationship going and set the next follow-up']
   ];
   const INDUSTRIES = ['HVAC', 'Plumbing', 'Roofing', 'Landscaping', 'Pest Control', 'Cleaning',
-    'Pressure Washing', 'Garage Door', 'Electrical', 'Painting', 'Pool Service', 'Other'];
+    'Pressure Washing', 'Garage Door', 'Electrical', 'Painting', 'Pool Service', 'Water Treatment',
+    'Window Cleaning', 'Auto Detailing', 'Fencing', 'Tree Service', 'Welding', 'Mobile Mechanic', 'Other'];
   const SOURCES = ['Google Maps', 'Referral', 'Walk-in', 'Web form', 'Social', 'Ad', 'Auto generator', 'Other'];
 
   const LEAD_COLS = [
     { k: 'businessName', t: 'Business name', type: 'name', w: 230 },
+    { k: 'websiteUrl', t: 'Website link', type: 'url', w: 210 },
     { k: 'industry', t: 'Industry', type: 'list', list: INDUSTRIES, w: 140 },
-    { k: 'area', t: 'Area', w: 120 },
+    { k: 'timeInBusiness', t: 'Time in business', w: 170 },
+    { k: 'area', t: 'Area', w: 150 },
+    { k: 'address', t: 'Address', type: 'address', w: 240 },
     { k: 'ownerName', t: 'Owner name', w: 130 },
     { k: 'phone', t: 'Phone', w: 120 },
     { k: 'email', t: 'Email', type: 'email', w: 170 },
@@ -55,7 +59,7 @@
     { k: 'planInterest', t: 'Plan interest', type: 'select', list: PLANS, w: 130 },
     { k: '_value', t: 'Monthly value', type: 'calc', w: 90 },
     { k: 'lastContact', t: 'Last contact', type: 'date', w: 140 },
-    { k: 'touches', t: 'Touches', type: 'number', w: 70 },
+    { k: 'touches', t: 'Touches (of 9)', type: 'number', w: 90 },
     { k: 'nextStep', t: 'Next step', w: 190 },
     { k: 'nextFollowUp', t: 'Next follow-up', type: 'date', w: 140 },
     { k: '_status', t: 'Follow-up status', type: 'calc', w: 120 },
@@ -127,6 +131,14 @@
     return v === undefined || v === null ? '' : v;
   }
 
+  // Only web addresses become links. A bare "example.com" gets https:// added.
+  function webUrl(v) {
+    const s = String(v).trim();
+    if (!s || /\s/.test(s)) return '';
+    if (/^https?:\/\//i.test(s)) return s;
+    return /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$)/i.test(s) ? 'https://' + s : '';
+  }
+
   function canEdit(l) {
     return me.role === 'admin' || l.addedByEmail === me.email || l.assignedEmail === me.email;
   }
@@ -172,6 +184,11 @@
       }
       if (col.type !== 'calc') ctl.addEventListener('change', () => onLeadEdit(id, col, ctl.value));
       td.appendChild(ctl);
+      if (col.type === 'url' || col.type === 'address') {
+        td.className = 'tr-linkcell';
+        td.appendChild(el('a', { class: 'tr-link', target: '_blank', rel: 'noopener',
+          text: col.type === 'url' ? 'Open ↗' : 'Map ↗' }));
+      }
       tr.appendChild(td);
       return { col, td, ctl };
     });
@@ -195,10 +212,17 @@
         options(ctl, names, v);
       } else if (col.type === 'select') options(ctl, col.list, v);
       else ctl.value = v;
+      if (col.type === 'url' || col.type === 'address') {
+        const a = td.querySelector('a');
+        const href = col.type === 'url' ? webUrl(v)
+          : v ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(v) : '';
+        a.hidden = !href;
+        if (href) a.href = href;
+      }
       ctl.title = String(v);
       ctl.disabled = !(editable || claimable);
     });
-    let link = row.tr.querySelector('.tr-link');
+    let link = row.cells[0].td.querySelector('.tr-link');
     if (l.sourceUrl && /^https?:\/\//i.test(l.sourceUrl)) {
       if (!link) {
         link = el('a', { class: 'tr-link', target: '_blank', rel: 'noopener', title: 'Open listing', text: '↗' });
@@ -212,14 +236,16 @@
 
   function visibleLeads() {
     const q = $('trSearch').value.trim().toLowerCase();
+    const newOnly = $('trAge').value === 'new';
     const stage = $('trStage').value, who = $('trWho').value, status = $('trStatus').value;
     const col = LEAD_COLS.find(c => c.k === sort.k);
     return leads.filter(l => {
+      if (newOnly && !/^new\b/i.test(l.timeInBusiness || '')) return false;
       if (stage && (l.stage || 'Not Contacted') !== stage) return false;
       if (who && (l.assignedName || 'Unassigned') !== who) return false;
       const s = followStatus(l);
       if (status === 'due' ? !(s === 'OVERDUE' || s === 'Today') : status && s !== status) return false;
-      return !q || [l.businessName, l.industry, l.area, l.ownerName, l.phone, l.email, l.notes, l.flag]
+      return !q || [l.businessName, l.industry, l.area, l.address, l.websiteUrl, l.timeInBusiness, l.ownerName, l.phone, l.email, l.notes, l.flag]
         .join(' ').toLowerCase().includes(q);
     }).sort((a, b) => {
       const x = valueOf(a, col), y = valueOf(b, col);
@@ -458,7 +484,7 @@
     $('trIndustries').replaceChildren(...INDUSTRIES.map(i => el('option', { value: i })));
     options($('trStage'), STAGES.map(s => [s[0], s[1]]), '', 'All stages');
     options($('trWho'), TEAM.map(p => p.name).concat('Unassigned'), '', 'Everyone');
-    ['trSearch', 'trStage', 'trWho', 'trStatus'].forEach(id => $(id).addEventListener('input', renderLeads));
+    ['trSearch', 'trStage', 'trWho', 'trStatus', 'trAge'].forEach(id => $(id).addEventListener('input', renderLeads));
     $('trExport').addEventListener('click', exportCsv);
     $('trAddLead').addEventListener('submit', addLead);
     $('trLeadsBody').addEventListener('focusout', () => setTimeout(renderLeads, 0));

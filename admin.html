@@ -1420,6 +1420,18 @@ src="https://www.facebook.com/tr?id=1010233811838344&ev=PageView&noscript=1"
                   <option>Dead</option>
                 </select>
                 <input type="text" id="newNotes" placeholder="Notes" class="full-span">
+                <input type="text" id="newWebsiteUrl" placeholder="Website link" class="full-span">
+                <input type="text" id="newSourceUrl" placeholder="Google listing link" class="full-span">
+                <input type="text" id="newAddress" placeholder="Business address" class="full-span">
+                <input type="text" id="newArea" placeholder="Area and zip" class="full-span">
+                <input type="text" id="newTimeInBusiness" placeholder="Time in business" class="full-span">
+                <input type="text" id="newOwnerName" placeholder="Owner name" class="full-span">
+                <input type="number" id="newRating" placeholder="Google rating" step="0.1" min="0" max="5">
+                <input type="number" id="newReviews" placeholder="Review count" min="0">
+                <select id="newWebsite" aria-label="Website quality"><option value="">Website?</option><option>No</option><option>Weak</option><option>Yes</option></select>
+                <select id="newAds" aria-label="Running ads"><option value="">Running ads?</option><option>No</option><option>Yes</option><option>Unknown</option></select>
+                <select id="newLeadSource" aria-label="Lead source"><option value="">Source</option><option>Google Maps</option><option>Referral</option><option>Walk-in</option><option>Web form</option><option>Social</option><option>Ad</option><option>Auto generator</option><option>Other</option></select>
+                <input type="text" id="newFlag" placeholder="The one flag" class="full-span">
                 <div class="add-lead-error" id="addLeadError"></div>
                 <button type="submit" class="add-lead-submit">+ Add Lead</button>
               </form>
@@ -2209,14 +2221,14 @@ Boring Project
 
           const tr = document.createElement('tr');
           tr.innerHTML =
-            '<td style="font-weight:600;">' + (lead.businessName || '') + '</td>' +
-            '<td>' + (lead.industry || '') + '</td>' +
-            '<td>' + (lead.phone || '') + '</td>' +
-            '<td>' + (lead.email || '') + '</td>' +
+            '<td style="font-weight:600;">' + esc(lead.businessName) + '</td>' +
+            '<td>' + esc(lead.industry) + '</td>' +
+            '<td>' + esc(lead.phone) + '</td>' +
+            '<td>' + esc(lead.email) + '</td>' +
             '<td></td>' +
-            '<td class="notes-cell" title="' + (lead.notes || '').replace(/"/g, '&quot;') + '">' + (lead.notes || '') + '</td>' +
-            '<td><span class="owner-pill"><span class="owner-dot"></span>' + (lead.addedByName || lead.addedByEmail || '') + '</span></td>' +
-            '<td>' + (lead.dateAdded || '') + '</td>' +
+            '<td class="notes-cell" title="' + esc(lead.notes) + '">' + esc(lead.notes) + '</td>' +
+            '<td><span class="owner-pill"><span class="owner-dot"></span>' + esc(lead.addedByName || lead.addedByEmail) + '</span></td>' +
+            '<td>' + esc(lead.dateAdded) + '</td>' +
             '<td></td>';
 
           const stageTd = tr.children[4];
@@ -2243,6 +2255,12 @@ Boring Project
         });
       });
     }
+
+    const fieldText = id => document.getElementById(id).value.trim();
+    const fieldNumber = id => fieldText(id) === '' ? null : Number(fieldText(id));
+    // Lead text can come from outside sources, so escape it before it goes into the page.
+    const esc = v => String(v || '').replace(/[&<>"']/g, c =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
     async function updateLeadStage(leadId, newStage) {
       try {
@@ -2286,7 +2304,19 @@ Boring Project
           dateAdded: new Date().toISOString().slice(0, 10),
           addedByEmail: CURRENT_EMAIL,
           addedByName: CURRENT_NAME,
-          activeRep: CURRENT_NAME
+          activeRep: CURRENT_NAME,
+          websiteUrl: fieldText('newWebsiteUrl'),
+          sourceUrl: fieldText('newSourceUrl'),
+          address: fieldText('newAddress'),
+          area: fieldText('newArea'),
+          ownerName: fieldText('newOwnerName'),
+          timeInBusiness: fieldText('newTimeInBusiness'),
+          rating: fieldNumber('newRating'),
+          reviews: fieldNumber('newReviews'),
+          website: fieldText('newWebsite'),
+          runningAds: fieldText('newAds'),
+          leadSource: fieldText('newLeadSource'),
+          flag: fieldText('newFlag')
         });
 
         document.getElementById('addLeadForm').reset();
