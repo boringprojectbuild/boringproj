@@ -1414,6 +1414,7 @@ src="https://www.facebook.com/tr?id=1010233811838344&ev=PageView&noscript=1"
                   <option>Not Contacted</option>
                   <option>Reached Out</option>
                   <option>Interested</option>
+                  <option>Meeting set</option>
                   <option>Proposal Sent</option>
                   <option>Won</option>
                   <option>Dead</option>
@@ -2221,7 +2222,7 @@ Boring Project
           const stageTd = tr.children[4];
           const select = document.createElement('select');
           select.className = 'stage-select';
-          ['Not Contacted', 'Reached Out', 'Interested', 'Proposal Sent', 'Won', 'Dead'].forEach(s => {
+          ['Not Contacted', 'Reached Out', 'Interested', 'Meeting set', 'Proposal Sent', 'Won', 'Dead', 'Nurture'].forEach(s => {
             const opt = document.createElement('option');
             opt.value = s; opt.textContent = s;
             if (lead.stage === s) opt.selected = true;
@@ -2444,7 +2445,7 @@ Boring Project
         snapshot.forEach(docSnap => {
           const d = docSnap.data();
           if (d.wonAt && d.wonAt.toDate) {
-            wins.push({ name: d.addedByName || d.addedByEmail || 'Unknown', date: d.wonAt.toDate() });
+            wins.push({ name: d.assignedName || d.addedByName || d.addedByEmail || 'Unknown', date: d.wonAt.toDate() });
           }
         });
         renderLeaderboard(wins);

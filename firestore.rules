@@ -95,9 +95,17 @@ service cloud.firestore {
                     && (request.auth.token.role == 'sales_rep' || request.auth.token.role == 'admin')
                     && request.resource.data.addedByEmail == request.auth.token.email;
 
+      // A rep can edit a lead they added or are assigned to, and can claim
+      // an unassigned one for themselves. Only admin can change who added it.
       allow update: if request.auth != null
                     && (request.auth.token.role == 'admin'
-                        || resource.data.addedByEmail == request.auth.token.email);
+                        || (request.auth.token.role == 'sales_rep'
+                            && request.resource.data.get('addedByEmail', '') == resource.data.get('addedByEmail', '')
+                            && (resource.data.get('addedByEmail', '') == request.auth.token.email
+                                || resource.data.get('assignedEmail', '') == request.auth.token.email
+                                || (resource.data.get('assignedEmail', '') == ''
+                                    && resource.data.get('assignedName', '') == ''
+                                    && request.resource.data.assignedEmail == request.auth.token.email))));
 
       allow delete: if request.auth != null && request.auth.token.role == 'admin';
 
@@ -111,6 +119,35 @@ service cloud.firestore {
 
         allow update, delete: if false;
       }
+    }
+
+    // ── Sales tracker clients. Holds commission inputs, so a rep sees only
+    // their own, can add one with nothing paid yet, and can only update the
+    // handoff and notes. Money fields are admin-only. ──
+    match /salesClients/{clientId} {
+      allow read: if request.auth != null
+                  && (request.auth.token.role == 'admin'
+                      || (request.auth.token.role == 'sales_rep'
+                          && resource.data.closedByEmail == request.auth.token.email));
+      allow create: if request.auth != null
+                    && (request.auth.token.role == 'admin'
+                        || (request.auth.token.role == 'sales_rep'
+                            && request.resource.data.closedByEmail == request.auth.token.email
+                            && request.resource.data.monthsPaid == 0
+                            && request.resource.data.oneTimeAmount == 0));
+      allow update: if request.auth != null
+                    && (request.auth.token.role == 'admin'
+                        || (request.auth.token.role == 'sales_rep'
+                            && resource.data.closedByEmail == request.auth.token.email
+                            && request.resource.data.diff(resource.data).affectedKeys()
+                                 .hasOnly(['handoff', 'notes'])));
+      allow delete: if request.auth != null && request.auth.token.role == 'admin';
+    }
+
+    // ── Weekly team scorecard ──
+    match /scorecard/{weekId} {
+      allow read, write: if request.auth != null
+                         && (request.auth.token.role == 'sales_rep' || request.auth.token.role == 'admin');
     }
 
     // ── Team discussion thread — any rep/admin can read and post ──
