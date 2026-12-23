@@ -762,7 +762,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import {
       getFirestore, collection, doc, getDoc, setDoc, addDoc, onSnapshot,
-      orderBy, query, serverTimestamp, updateDoc, where
+      orderBy, query, serverTimestamp, updateDoc, deleteDoc, where
     } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
     import {
       getAuth, signInWithCustomToken
@@ -784,7 +784,7 @@
     window.db = db;
     window.fbAuth = auth;
     window.firestoreModules = {
-      collection, doc, getDoc, setDoc, addDoc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where
+      collection, doc, getDoc, setDoc, addDoc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, deleteDoc, where
     };
     window.authModules = { signInWithCustomToken };
   </script>
@@ -977,7 +977,7 @@ src="https://www.facebook.com/tr?id=1010233811838344&ev=PageView&noscript=1"
                 <p><b>Claiming a lead.</b> Pick your name under Assigned to. Then you can edit it.</p>
                 <p><b>The 9-touch rule.</b> Plan on 9 touches to close: calls, texts, emails and visits. Add one to Touches each time and always set the next follow-up. The goal of a call is the relationship, not a close over the phone.</p>
                 <p><b>A no today.</b> "Not now" goes to Nurture, not Lost. Keep checking in so they know who to call when they are ready. If they ask us to stop, mark Lost and stop.</p>
-                <p><b>When you win.</b> Set Stage to Won, then add the business on Clients.</p>
+                <p><b>When you win.</b> Pick the Plan interest, then set Stage to Won. The business is added to Clients for you.</p>
                 <p><b>Fridays.</b> Fill in Calls, Meetings and Quotes on Scorecard. Closes count themselves from the clients you can see.</p>
                 <p><b>Rules.</b> Lead with one flag. No leads from a current or past employer.</p>
                 <p><b>Stages</b></p>

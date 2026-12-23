@@ -154,12 +154,57 @@
     }
   }
 
-  function onLeadEdit(id, col, raw) {
+  // A Won lead gets its client record here. The record shares the lead's id, so
+  // the same lead can never be added twice.
+  async function addClientFromLead(l) {
+    const same = s => String(s || '').trim().toLowerCase();
+    if (clients.some(c => c.id === l.id || same(c.businessName) === same(l.businessName))) return;
+    const person = me.role === 'admin' ? l.assignedName || firstName() : firstName();
+    try {
+      await fs().setDoc(fs().doc(window.db, 'salesClients', l.id), {
+        businessName: l.businessName, plan: l.planInterest, closedBy: person, closedByEmail: emailFor(person),
+        startDate: today(), monthsPaid: 0, oneTimeAmount: 0, handoff: 'No', notes: ''
+      });
+      toast(l.businessName + ' added to Clients.');
+    } catch (err) {
+      console.error('Client add failed:', err);
+      toast('Marked Won, but the client record could not be added. Tell Joseph.');
+    }
+  }
+
+  // Undo for a Won set by mistake. Only an admin can, and only while the record
+  // is untouched: nothing paid, no notes, no handoff.
+  async function removeUnpaidClient(id) {
+    const c = clients.find(x => x.id === id);
+    if (me.role !== 'admin' || !c || c.monthsPaid || c.oneTimeAmount || c.notes || c.handoff === 'Yes') return;
+    try {
+      await fs().deleteDoc(fs().doc(window.db, 'salesClients', id));
+      toast(c.businessName + ' removed from Clients.');
+    } catch (err) {
+      console.error('Client remove failed:', err);
+    }
+  }
+
+  async function setStage(id, v, ctl) {
+    const l = leads.find(x => x.id === id);
+    if (!l) return;
+    if (v === 'Won' && !l.planInterest) {
+      toast('Pick a Plan interest first, then set Stage to Won.');
+      ctl.blur();
+      return renderLeads();
+    }
+    const wasWon = l.stage === 'Won';
+    await saveLead(id, { stage: v, wonAt: v === 'Won' ? fs().serverTimestamp() : null });
+    const now = leads.find(x => x.id === id);
+    if (!now || now.stage !== v) return; // the lead save was refused
+    if (v === 'Won') await addClientFromLead(now);
+    else if (wasWon) await removeUnpaidClient(id);
+  }
+
+  function onLeadEdit(id, col, raw, ctl) {
     let v = raw;
     if (col.type === 'number') v = raw === '' ? null : Number(raw);
-    if (col.k === 'stage') {
-      return saveLead(id, { stage: v, wonAt: v === 'Won' ? fs().serverTimestamp() : null });
-    }
+    if (col.k === 'stage') return setStage(id, v, ctl);
     if (col.type === 'assign') {
       return saveLead(id, { assignedName: v, assignedEmail: emailFor(v) });
     }
@@ -182,7 +227,7 @@
         if (col.k === 'rating') ctl.step = '0.1';
         if (col.type === 'list') ctl.setAttribute('list', 'trIndustries');
       }
-      if (col.type !== 'calc') ctl.addEventListener('change', () => onLeadEdit(id, col, ctl.value));
+      if (col.type !== 'calc') ctl.addEventListener('change', () => onLeadEdit(id, col, ctl.value, ctl));
       // The wrapper does the flex layout. A table cell itself must stay a table
       // cell, or neighbouring cells merge and every column after them shifts.
       const box = el('div', { class: 'tr-box' }, [ctl]);
