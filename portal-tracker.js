@@ -151,6 +151,7 @@
       console.error('Lead save failed:', err);
       toast('Could not save. You can edit leads you added or that are assigned to you.');
       renderLeads();
+      renderPanel();
     }
   }
 
@@ -217,7 +218,10 @@
     const cells = LEAD_COLS.map(col => {
       const td = el('td', { 'data-k': col.k });
       let ctl = null;
-      if (col.type === 'calc') {
+      if (col.type === 'name') {
+        ctl = el('button', { type: 'button', class: 'tr-open' });
+        ctl.addEventListener('click', () => openPanel(id));
+      } else if (col.type === 'calc') {
         ctl = el('span');
       } else if (col.type === 'select' || col.type === 'stage' || col.type === 'assign') {
         ctl = el('select', { 'aria-label': col.t });
@@ -227,7 +231,7 @@
         if (col.k === 'rating') ctl.step = '0.1';
         if (col.type === 'list') ctl.setAttribute('list', 'trIndustries');
       }
-      if (col.type !== 'calc') ctl.addEventListener('change', () => onLeadEdit(id, col, ctl.value, ctl));
+      if (col.type !== 'calc' && col.type !== 'name') ctl.addEventListener('change', () => onLeadEdit(id, col, ctl.value, ctl));
       // The wrapper does the flex layout. A table cell itself must stay a table
       // cell, or neighbouring cells merge and every column after them shifts.
       const box = el('div', { class: 'tr-box' }, [ctl]);
@@ -242,10 +246,15 @@
     return { tr, cells };
   }
 
-  function paintRow(row, l) {
+  // Fills table cells and the window's fields from a lead.
+  function paintCells(cells, l) {
     const editable = canEdit(l);
-    row.cells.forEach(({ col, td, ctl }) => {
+    cells.forEach(({ col, td, ctl }) => {
       let v = valueOf(l, col);
+      if (col.type === 'name' && ctl.tagName === 'BUTTON') {
+        ctl.textContent = ctl.title = v;
+        return;
+      }
       if (col.type === 'calc') {
         ctl.textContent = col.k === '_value' && v !== '' ? money(v) : v;
         if (col.k === '_status') td.dataset.status = v;
@@ -270,6 +279,10 @@
       ctl.title = String(v);
       ctl.disabled = !(editable || claimable);
     });
+  }
+
+  function paintRow(row, l) {
+    paintCells(row.cells, l);
     let link = row.cells[0].td.querySelector('.tr-link');
     if (l.sourceUrl && /^https?:\/\//i.test(l.sourceUrl)) {
       if (!link) {
@@ -423,8 +436,13 @@
       const oneTime = c.plan === 'One-time'
         ? input(c, 'oneTimeAmount', 'number', admin)
         : text(f ? money(f.setup) : '');
+      const open = el('button', { type: 'button', class: 'tr-open', text: c.businessName || '(no name)' });
+      open.addEventListener('click', () => {
+        const l = leadFor(c);
+        openPanel(l ? l.id : c.id);
+      });
       return el('tr', {}, [
-        text(c.businessName || '', 'tr-name'),
+        el('td', { class: 'tr-name' }, [open]),
         input(c, 'plan', null, admin, PLANS),
         input(c, 'closedBy', null, admin, TEAM.map(p => p.name)),
         input(c, 'startDate', 'date', admin),
@@ -461,6 +479,399 @@
       console.error(err);
       toast('Could not add the client.');
     }
+  }
+
+  /* ---------- Lead and client window ---------- */
+
+  const TYPES = ['Call', 'Text', 'Email', 'Visit', 'Meeting', 'Voice note'];
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const drafts = new Map(); // lead or client id -> unsaved log entry
+  let openId = null;
+  let panel = null;       // the window's live parts
+  let rec = null;         // { id, engine, on, started, timer }
+  let tray = [];
+
+  const matches = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+  const clientFor = l => clients.find(c => c.id === l.id || matches(c.businessName, l.businessName));
+  const leadFor = c => leads.find(l => l.id === c.id || matches(l.businessName, c.businessName));
+  const nameOf = id => (leads.find(l => l.id === id) || clients.find(c => c.id === id) || {}).businessName || '';
+
+  function draftFor(id) {
+    if (!drafts.has(id)) drafts.set(id, { type: 'Call', recap: '', transcript: '', nextStep: '', nextFollowUp: '', touch: true });
+    return drafts.get(id);
+  }
+
+  function niceDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso + 'T12:00:00Z');
+    if (isNaN(d)) return iso;
+    const days = Math.round((new Date(today() + 'T12:00:00Z') - d) / 86400000);
+    const ago = days === 0 ? 'today' : days === 1 ? 'yesterday' : days > 1 ? days + ' days ago' : '';
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) +
+      (ago ? ' (' + ago + ')' : '');
+  }
+
+  const clip = (t, n) => t.length > n ? t.slice(0, n).trim() + '…' : t;
+
+  function openPanel(id) {
+    if (rec && rec.id !== id) stopRecording();
+    openId = id;
+    tray = [id].concat(tray.filter(x => x !== id)).slice(0, 5);
+    buildPanel();
+    renderTray();
+  }
+
+  function closePanel() {
+    if (rec) stopRecording();
+    if (panel) panel.root.remove();
+    panel = null;
+    openId = null;
+    renderTray();
+  }
+
+  // Recently opened names, so a window can be reopened in one click.
+  function renderTray() {
+    const bar = $('trTray');
+    const shown = openId ? [] : tray.filter(id => nameOf(id));
+    bar.hidden = !shown.length;
+    bar.replaceChildren(...shown.map(id => {
+      const d = drafts.get(id);
+      const unsaved = d && (d.recap || d.transcript);
+      const b = el('button', { type: 'button', class: 'tr-chip', text: nameOf(id) + (unsaved ? ' • not saved' : '') });
+      b.addEventListener('click', () => openPanel(id));
+      return b;
+    }));
+  }
+
+  function fieldFor(id, col) {
+    let ctl;
+    if (col.type === 'calc') ctl = el('span');
+    else if (col.type === 'select' || col.type === 'stage' || col.type === 'assign') ctl = el('select', { 'aria-label': col.t });
+    else if (col.k === 'notes' || col.k === 'flag') ctl = el('textarea', { rows: '3', 'aria-label': col.t });
+    else {
+      ctl = el('input', { type: col.type === 'date' ? 'date' : col.type === 'number' ? 'number' : 'text', 'aria-label': col.t });
+      if (col.k === 'rating') ctl.step = '0.1';
+      if (col.type === 'list') ctl.setAttribute('list', 'trIndustries');
+    }
+    if (col.type !== 'calc') ctl.addEventListener('change', () => onLeadEdit(id, col, ctl.value, ctl));
+    const holder = el('label', { class: 'tr-field' + (col.k === 'notes' || col.k === 'flag' || col.k === 'address' ? ' tr-wide' : '') },
+      [el('span', { class: 'tr-label', text: col.t }), ctl]);
+    if (col.type === 'url' || col.type === 'address') {
+      holder.appendChild(el('a', { class: 'tr-link', target: '_blank', rel: 'noopener',
+        text: col.type === 'url' ? 'Open ↗' : 'Map ↗' }));
+    }
+    return { col, td: holder, ctl };
+  }
+
+  const section = (title, kids) => el('section', { class: 'tr-sec' }, [el('h4', { text: title })].concat(kids));
+
+  function buildPanel() {
+    if (panel) panel.root.remove();
+    const id = openId;
+    const lead = leads.find(l => l.id === id);
+    const title = el('h3');
+    const sub = el('div', { class: 'tr-sub' });
+    const close = el('button', { type: 'button', class: 'tr-btn', text: 'Close' });
+    close.addEventListener('click', closePanel);
+    const scroll = el('div', { class: 'tr-panel-body' });
+    const root = el('aside', { class: 'tr-panel', role: 'dialog', 'aria-label': 'Lead details' },
+      [el('header', {}, [el('div', {}, [title, sub]), close]), scroll]);
+    panel = { root, title, sub, hasLead: !!lead, fields: [] };
+
+    if (lead) {
+      panel.reminder = el('div', { class: 'tr-remind' });
+      panel.actions = el('div', { class: 'tr-actions' });
+      panel.history = el('div');
+      panel.fields = LEAD_COLS.map(c => fieldFor(id, c));
+      scroll.append(panel.reminder, panel.actions, logSection(id),
+        section('Details', [el('div', { class: 'tr-grid' }, panel.fields.map(f => f.td))]));
+    }
+    panel.client = el('div');
+    scroll.appendChild(panel.client);
+    if (lead) scroll.appendChild(section('History', [panel.history]));
+    else scroll.appendChild(contactButton(id));
+    document.body.appendChild(root);
+    renderPanel();
+    close.focus();
+  }
+
+  // A client typed in by hand has no lead record to hold contact details.
+  function contactButton(id) {
+    const b = el('button', { type: 'button', class: 'tr-primary', text: 'Add contact details for this client' });
+    b.addEventListener('click', async () => {
+      const c = clients.find(x => x.id === id);
+      if (!c) return;
+      const slug = c.businessName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+      try {
+        const ref = fs().doc(window.db, 'leads', slug);
+        if (!(await fs().getDoc(ref)).exists()) {
+          await fs().setDoc(ref, {
+            businessName: c.businessName, stage: 'Won', planInterest: c.plan, email: '', phone: '', notes: '',
+            dateAdded: today(), addedByEmail: me.email, addedByName: me.name, activeRep: me.name,
+            assignedName: c.closedBy || firstName(), assignedEmail: c.closedByEmail || me.email
+          });
+        }
+        openPanel(slug);
+      } catch (err) {
+        console.error(err);
+        toast('Could not add the contact record.');
+      }
+    });
+    return b;
+  }
+
+  function contactLinks(l) {
+    const d = draftFor(l.id);
+    const make = (text, type, href, missing) => {
+      const a = el('a', { class: 'tr-act', text: text });
+      if (!href) {
+        a.classList.add('tr-off');
+        a.title = missing;
+      } else {
+        a.href = href;
+        if (/^https:/.test(href)) { a.target = '_blank'; a.rel = 'noopener'; }
+        a.addEventListener('click', () => {
+          d.type = type;
+          if (panel && openId === l.id) panel.type.value = type;
+          toast('When you are done, save what happened under Log it.');
+        });
+      }
+      return a;
+    };
+    const account = /@gmail\.com$/i.test(me.email) ? '&authuser=' + encodeURIComponent(me.email) : '';
+    const phone = String(l.phone || '').replace(/[^\d+]/g, '');
+    // Start the first email from the saved outreach draft.
+    let subject = '', body = '';
+    if (l.outreachDraft && !(l.activity || []).length) {
+      const m = String(l.outreachDraft).match(/^\s*subject:\s*(.*)\r?\n([\s\S]*)$/i);
+      subject = m ? m[1].trim() : '';
+      body = (m ? m[2] : l.outreachDraft).trim();
+    }
+    const mail = l.email && 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(l.email) +
+      '&su=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body) + account;
+    const meet = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' +
+      encodeURIComponent('boring project. x ' + l.businessName) +
+      (l.email ? '&add=' + encodeURIComponent(l.email) : '') + account;
+    return [
+      make('Email', 'Email', mail, 'Add an email first'),
+      make('Call', 'Call', phone && 'tel:' + phone, 'Add a phone number first'),
+      make('Text', 'Text', phone && 'sms:' + phone, 'Add a phone number first'),
+      make('Schedule meet', 'Meeting', meet)
+    ];
+  }
+
+  function logSection(id) {
+    const d = draftFor(id);
+    const bind = (ctl, key) => {
+      ctl.value = d[key];
+      ctl.addEventListener('input', () => { d[key] = ctl.value; });
+      return ctl;
+    };
+    const type = el('select', { 'aria-label': 'Type of contact' });
+    options(type, TYPES, d.type, false);
+    type.addEventListener('change', () => {
+      d.type = type.value;
+      d.touch = panel.touch.checked = d.type !== 'Voice note';
+    });
+    const recap = bind(el('textarea', { rows: '3', placeholder: 'What did you talk about?', 'aria-label': 'What you discussed' }), 'recap');
+    const transcript = bind(el('textarea', { rows: '5', placeholder: 'Recorded words show up here. You can fix mistakes before saving.', 'aria-label': 'Transcript' }), 'transcript');
+    const nextStep = bind(el('input', { type: 'text', placeholder: 'Set a new next step', 'aria-label': 'New next step' }), 'nextStep');
+    const nextDate = bind(el('input', { type: 'date', 'aria-label': 'New follow-up date', title: 'Next follow-up date' }), 'nextFollowUp');
+    const touch = el('input', { type: 'checkbox' });
+    touch.checked = d.touch;
+    touch.addEventListener('change', () => { d.touch = touch.checked; });
+    const record = el('button', { type: 'button', class: 'tr-record' });
+    const status = el('span', { class: 'tr-recstatus' });
+    record.addEventListener('click', () => rec ? stopRecording() : startRecording(id));
+    const save = el('button', { type: 'button', class: 'tr-primary', text: 'Save to history' });
+    save.addEventListener('click', () => saveEntry(id, save));
+    transcript.readOnly = !!rec && rec.id === id;
+    Object.assign(panel, { type, recap, transcript, nextStep, nextDate, touch, record, status });
+    paintRecorder();
+    return section('Log it', [
+      el('div', { class: 'tr-recrow' }, [record, status]),
+      el('p', { class: 'tr-hint', text: 'Phone on speaker next to the laptop. Tell them you are recording first.' }),
+      transcript, type, recap,
+      el('div', { class: 'tr-two' }, [nextStep, nextDate]),
+      el('label', { class: 'tr-check' }, [touch, el('span', { text: 'Count as a touch and set Last contact to today' })]),
+      save
+    ]);
+  }
+
+  function paintRecorder() {
+    if (!panel || !panel.record) return;
+    const on = !!rec && rec.id === openId;
+    panel.record.textContent = on ? '■ Stop recording' : '● Record';
+    panel.record.classList.toggle('tr-live', on);
+    panel.record.disabled = !Speech;
+    if (!Speech) panel.status.textContent = 'Recording works in Chrome. You can still type a recap.';
+    else if (!on) panel.status.textContent = '';
+  }
+
+  // Live speech to text using the browser's own recognition. No audio is saved.
+  function startRecording(id) {
+    if (!Speech) return;
+    const engine = new Speech();
+    engine.continuous = true;
+    engine.interimResults = true;
+    engine.lang = 'en-US';
+    const session = { id, engine, on: true, started: Date.now(), heard: '' };
+    const d = draftFor(id);
+    engine.onresult = e => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const words = e.results[i][0].transcript;
+        if (e.results[i].isFinal) d.transcript = (d.transcript ? d.transcript.trimEnd() + ' ' : '') + words.trim();
+        else interim += words;
+      }
+      session.heard = interim;
+      if (panel && openId === id) {
+        panel.transcript.value = (d.transcript + ' ' + interim).trim();
+        panel.transcript.scrollTop = panel.transcript.scrollHeight;
+      }
+    };
+    engine.onerror = e => {
+      if (e.error === 'no-speech' || e.error === 'aborted') return;
+      toast(e.error === 'not-allowed' ? 'Allow the microphone for this site, then press Record again.'
+        : 'Recording stopped (' + e.error + '). What was captured is still here.');
+      stopRecording();
+    };
+    // The browser ends a session after a pause, so start it again until Stop.
+    engine.onend = () => {
+      if (session.heard) { d.transcript = (d.transcript + ' ' + session.heard).trim(); session.heard = ''; }
+      if (session.on) {
+        try { engine.start(); } catch (err) { console.error(err); stopRecording(); }
+      } else if (panel && openId === id) panel.transcript.value = d.transcript;
+    };
+    try { engine.start(); } catch (err) { console.error(err); toast('Could not start recording.'); return; }
+    rec = session;
+    session.timer = setInterval(() => {
+      if (!panel || openId !== id) return;
+      const s = Math.floor((Date.now() - session.started) / 1000);
+      panel.status.textContent = 'Recording ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    }, 500);
+    if (panel) { panel.status.textContent = 'Recording 0:00'; panel.transcript.readOnly = true; }
+    paintRecorder();
+  }
+
+  function stopRecording() {
+    if (!rec) return;
+    const session = rec;
+    rec = null;
+    session.on = false;
+    clearInterval(session.timer);
+    session.engine.stop();
+    if (panel && panel.transcript) panel.transcript.readOnly = false;
+    paintRecorder();
+  }
+
+  async function saveEntry(id, button) {
+    const l = leads.find(x => x.id === id);
+    if (!l) return;
+    if (rec) return toast('Press Stop recording first.');
+    if (!canEdit(l)) return toast('Claim this lead first: pick your name under Assigned to.');
+    const d = draftFor(id);
+    if (!d.recap.trim() && !d.transcript.trim() && !d.touch) return toast('Nothing to save yet.');
+    const entry = { at: Date.now(), date: today(), by: firstName(), type: d.type,
+      recap: d.recap.trim(), transcript: d.transcript.trim().slice(0, 40000) };
+    const patch = { activity: fs().arrayUnion(entry) };
+    if (d.touch) {
+      patch.lastContact = today();
+      patch.touches = (Number(l.touches) || 0) + 1;
+      if ((l.stage || 'Not Contacted') === 'Not Contacted') patch.stage = 'Reached Out';
+    }
+    if (d.nextStep.trim()) patch.nextStep = d.nextStep.trim();
+    if (d.nextFollowUp) patch.nextFollowUp = d.nextFollowUp;
+    button.disabled = true;
+    try {
+      await fs().updateDoc(fs().doc(window.db, 'leads', id), patch);
+      drafts.delete(id);
+      if (openId === id) buildPanel();
+      toast('Saved.' + (d.nextFollowUp || l.nextFollowUp ? '' : ' Set a next follow-up date.'));
+    } catch (err) {
+      console.error('Log save failed:', err);
+      toast('Could not save. Your notes are still here.');
+    }
+    button.disabled = false;
+  }
+
+  function paintReminder(box, l) {
+    const list = (l.activity || []).slice().sort((a, b) => b.at - a.at);
+    const last = list[0];
+    const talked = list.find(e => e.recap || e.transcript);
+    const line = (label, text) => el('p', {}, [el('b', { text: label + ' ' }), document.createTextNode(text)]);
+    const lines = [];
+    const date = last && (!l.lastContact || last.date >= l.lastContact) ? last.date : l.lastContact;
+    lines.push(line('Last contact:', date
+      ? niceDate(date) + (last && last.date === date ? ', ' + last.type.toLowerCase() + ' by ' + last.by : '')
+      : 'none yet'));
+    if (talked) lines.push(line('Talked about:', clip(talked.recap || talked.transcript, 240)));
+    else if (l.notes) lines.push(line('From notes:', clip(l.notes, 240)));
+    else if (l.flag) lines.push(line('Lead with:', l.flag));
+    lines.push(line('Next:', [l.nextStep, l.nextFollowUp && niceDate(l.nextFollowUp)].filter(Boolean).join(' · ') || 'nothing set'));
+    const status = followStatus(l);
+    box.classList.toggle('tr-late', status === 'OVERDUE');
+    if (status === 'OVERDUE' || status === 'Today') {
+      lines.unshift(el('p', { class: 'tr-flag', text: status === 'Today' ? 'Follow up today' : 'Follow-up is overdue' }));
+    }
+    box.replaceChildren(...lines);
+  }
+
+  function paintHistory(box, l) {
+    const list = (l.activity || []).slice().sort((a, b) => b.at - a.at);
+    const key = list.map(e => e.at).join();
+    if (box.dataset.key === key && box.childNodes.length) return; // keep transcripts open
+    box.dataset.key = key;
+    box.replaceChildren(...(list.length ? list.map(e => {
+      const kids = [el('b', { text: e.type + ' · ' + niceDate(e.date) + ' · ' + e.by })];
+      if (e.recap) kids.push(el('p', { text: e.recap }));
+      if (e.transcript) kids.push(el('details', {}, [el('summary', { text: 'Transcript' }), el('p', { text: e.transcript })]));
+      return el('div', { class: 'tr-entry' }, kids);
+    }) : [el('p', { class: 'tr-hint', text: 'Nothing logged yet.' })]));
+  }
+
+  function paintClient(box, c) {
+    if (box.contains(document.activeElement)) return;
+    if (!c) return box.replaceChildren();
+    const f = fees(c);
+    const edit = (label, ctl, k) => {
+      ctl.value = c[k] || '';
+      ctl.addEventListener('change', async () => {
+        try { await fs().updateDoc(fs().doc(window.db, 'salesClients', c.id), { [k]: ctl.value }); }
+        catch (err) { console.error(err); toast('Could not save the client record.'); }
+      });
+      return el('label', { class: 'tr-field' }, [el('span', { class: 'tr-label', text: label }), ctl]);
+    };
+    const show = (label, v) => el('label', { class: 'tr-field' },
+      [el('span', { class: 'tr-label', text: label }), el('span', { text: v })]);
+    const handoff = el('select', {});
+    options(handoff, ['Yes', 'No'], c.handoff);
+    box.replaceChildren(section('Client account', [el('div', { class: 'tr-grid' }, [
+      show('Plan', c.plan || ''), show('Monthly fee', f ? money(f.monthly) : ''),
+      show('Start date', c.startDate || ''), show('Months paid', String(c.monthsPaid || 0)),
+      edit('Handoff complete?', handoff, 'handoff'), edit('Client notes', el('input', { type: 'text' }), 'notes')
+    ])]));
+  }
+
+  // Refreshes the open window without rebuilding it, so typing is never lost.
+  function renderPanel() {
+    if (!panel) return;
+    const l = leads.find(x => x.id === openId);
+    if (!!l !== panel.hasLead) return buildPanel();
+    const c = l ? clientFor(l) : clients.find(x => x.id === openId);
+    if (!l && !c) return closePanel();
+    panel.title.textContent = (l || c).businessName;
+    if (l) {
+      const stage = STAGES.find(s => s[0] === (l.stage || 'Not Contacted'));
+      panel.sub.textContent = [stage ? stage[1] : l.stage, l.ownerName, l.phone].filter(Boolean).join(' · ');
+      paintCells(panel.fields, l);
+      paintReminder(panel.reminder, l);
+      if (!panel.actions.contains(document.activeElement)) panel.actions.replaceChildren(...contactLinks(l));
+      paintHistory(panel.history, l);
+    } else {
+      panel.sub.textContent = 'Client';
+    }
+    paintClient(panel.client, c);
   }
 
   /* ---------- Scorecard: Q1 2027 ---------- */
@@ -517,6 +928,12 @@
   const th = names => el('thead', {}, [el('tr', {}, names.map(n => el('th', { text: n })))]);
 
   function build() {
+    document.body.appendChild($('trToast'));
+    document.body.appendChild(el('div', { id: 'trTray', class: 'tr-tray', hidden: '' }));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && panel) closePanel(); });
+    window.addEventListener('beforeunload', e => {
+      if (rec || [...drafts.values()].some(d => d.recap || d.transcript)) e.preventDefault();
+    });
     const head = el('tr');
     LEAD_COLS.forEach(c => {
       const h = el('th', { text: c.t, style: 'min-width:' + c.w + 'px', tabindex: '0', title: 'Sort' });
@@ -579,11 +996,11 @@
     me = user;
     build();
     const col = name => fs().collection(window.db, name);
-    listen(col('leads'), list => { leads = list; renderLeads(); }, 'Leads');
+    listen(col('leads'), list => { leads = list; renderLeads(); renderPanel(); renderTray(); }, 'Leads');
     // Reps may only read clients they closed, so the query has to say so.
     const clientRef = me.role === 'admin' ? col('salesClients')
       : fs().query(col('salesClients'), fs().where('closedByEmail', '==', me.email));
-    listen(clientRef, list => { clients = list; renderClients(); renderScorecard(); }, 'Clients');
+    listen(clientRef, list => { clients = list; renderClients(); renderScorecard(); renderPanel(); }, 'Clients');
     listen(col('scorecard'), list => {
       weeks = Object.fromEntries(list.map(d => [d.id, d]));
       renderScorecard();
