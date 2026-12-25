@@ -139,6 +139,13 @@
     return /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$)/i.test(s) ? 'https://' + s : '';
   }
 
+  // The exact Google listing if we have it, otherwise a Maps search.
+  function mapUrl(l) {
+    if (/^https?:\/\//i.test(l.sourceUrl || '')) return l.sourceUrl;
+    const q = l.address || l.businessName + ' ' + (l.area || 'San Antonio TX');
+    return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+  }
+
   function canEdit(l) {
     return me.role === 'admin' || l.addedByEmail === me.email || l.assignedEmail === me.email;
   }
@@ -270,8 +277,7 @@
       else ctl.value = v;
       if (col.type === 'url' || col.type === 'address') {
         const a = td.querySelector('a');
-        const href = col.type === 'url' ? webUrl(v)
-          : v ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(v) : '';
+        const href = col.type === 'url' ? webUrl(v) : mapUrl(l);
         a.hidden = !href;
         if (href) a.href = href;
       }
@@ -284,13 +290,11 @@
   function paintRow(row, l) {
     paintCells(row.cells, l);
     let link = row.cells[0].td.querySelector('.tr-link');
-    if (l.sourceUrl && /^https?:\/\//i.test(l.sourceUrl)) {
-      if (!link) {
-        link = el('a', { class: 'tr-link', target: '_blank', rel: 'noopener', title: 'Open listing', text: '↗' });
-        row.cells[0].td.firstChild.appendChild(link);
-      }
-      link.href = l.sourceUrl;
+    if (!link) {
+      link = el('a', { class: 'tr-link', target: '_blank', rel: 'noopener', title: 'Open in Google Maps', text: 'Map ↗' });
+      row.cells[0].td.firstChild.appendChild(link);
     }
+    link.href = mapUrl(l);
     const draft = row.cells.find(c => c.col.k === 'notes').td;
     draft.title = l.outreachDraft ? 'Outreach draft:\n' + l.outreachDraft : (l.notes || '');
   }
@@ -718,7 +722,14 @@
     const meet = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' +
       encodeURIComponent('boring project. x ' + l.businessName) +
       (l.email ? '&add=' + encodeURIComponent(l.email) : '') + account;
+    const go = (text, href, missing) => {
+      const a = make(text, d.type, '', missing);
+      if (href) { a.className = 'tr-act'; a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.title = ''; }
+      return a;
+    };
     return [
+      go('Map', mapUrl(l)),
+      go('Website', webUrl(l.websiteUrl || ''), 'No website on file'),
       make('Email', 'Email', mail, 'Add an email first'),
       make('Call', 'Call', phone && 'tel:' + phone, 'Add a phone number first'),
       make('Text', 'Text', phone && 'sms:' + phone, 'Add a phone number first'),
@@ -996,7 +1007,7 @@
   function build() {
     window.addEventListener('resize', () => { if (panel) placeWindow(panel.root); });
     document.body.appendChild($('trToast'));
-    document.body.appendChild(el('div', { id: 'trTray', class: 'tr-tray', hidden: '' }));
+    document.querySelector('.leads-table-card').appendChild(el('div', { id: 'trTray', class: 'tr-tray', hidden: '' }));
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && panel) closePanel(); });
     window.addEventListener('beforeunload', e => {
       if (rec || [...drafts.values()].some(d => d.recap || d.transcript)) e.preventDefault();
