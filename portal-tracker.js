@@ -565,6 +565,71 @@
 
   const section = (title, kids) => el('section', { class: 'tr-sec' }, [el('h4', { text: title })].concat(kids));
 
+  // Drag by the top bar, resize from any edge or corner, like a Mac window.
+  // box stays null (the default spot) until the window is first moved.
+  let box = null;
+  try { box = JSON.parse(localStorage.getItem('trWindow')); } catch (e) { /* storage blocked */ }
+  const MIN_W = 340, MIN_H = 300;
+  const keep = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
+
+  function placeWindow(root) {
+    if (!box) { root.style.cssText = ''; return; }
+    const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+    const w = keep(box.w, Math.min(MIN_W, vw), vw), h = keep(box.h, Math.min(MIN_H, vh), vh);
+    Object.assign(root.style, { left: keep(box.x, 0, vw - w) + 'px', top: keep(box.y, 0, vh - h) + 'px',
+      width: w + 'px', height: h + 'px', right: 'auto', bottom: 'auto' });
+  }
+
+  const saveWindow = () => {
+    try { localStorage.setItem('trWindow', JSON.stringify(box)); } catch (e) { /* storage blocked */ }
+  };
+
+  // edges is '' to move, or any of n, s, e, w to resize.
+  function grab(root, handle, edges) {
+    handle.addEventListener('pointerdown', down => {
+      if (down.button !== 0 || down.target.closest('button')) return;
+      down.preventDefault();
+      const r = root.getBoundingClientRect();
+      handle.setPointerCapture(down.pointerId);
+      const move = e => {
+        const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+        const dx = e.clientX - down.clientX, dy = e.clientY - down.clientY;
+        let x = r.left, y = r.top, w = r.width, h = r.height;
+        if (!edges) { x = keep(r.left + dx, 0, vw - w); y = keep(r.top + dy, 0, vh - h); }
+        if (edges.includes('e')) w = keep(r.width + dx, MIN_W, vw - r.left);
+        if (edges.includes('s')) h = keep(r.height + dy, MIN_H, vh - r.top);
+        if (edges.includes('w')) { x = keep(r.left + dx, 0, r.right - MIN_W); w = r.right - x; }
+        if (edges.includes('n')) { y = keep(r.top + dy, 0, r.bottom - MIN_H); h = r.bottom - y; }
+        box = { x, y, w, h };
+        placeWindow(root);
+      };
+      const up = () => {
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('lostpointercapture', up);
+        saveWindow();
+      };
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('lostpointercapture', up);
+    });
+  }
+
+  function makeWindow(root, bar) {
+    grab(root, bar, '');
+    bar.title = 'Drag to move. Double-click to put it back.';
+    bar.addEventListener('dblclick', e => {
+      if (e.target.closest('button')) return;
+      box = null;
+      placeWindow(root);
+      saveWindow();
+    });
+    ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].forEach(edges => {
+      const handle = el('div', { class: 'tr-grip tr-grip-' + edges, 'aria-hidden': 'true' });
+      grab(root, handle, edges);
+      root.appendChild(handle);
+    });
+    placeWindow(root);
+  }
+
   function buildPanel() {
     if (panel) panel.root.remove();
     const id = openId;
@@ -576,6 +641,7 @@
     const scroll = el('div', { class: 'tr-panel-body' });
     const root = el('aside', { class: 'tr-panel', role: 'dialog', 'aria-label': 'Lead details' },
       [el('header', {}, [el('div', {}, [title, sub]), close]), scroll]);
+    makeWindow(root, root.firstChild);
     panel = { root, title, sub, hasLead: !!lead, fields: [] };
 
     if (lead) {
@@ -928,6 +994,7 @@
   const th = names => el('thead', {}, [el('tr', {}, names.map(n => el('th', { text: n })))]);
 
   function build() {
+    window.addEventListener('resize', () => { if (panel) placeWindow(panel.root); });
     document.body.appendChild($('trToast'));
     document.body.appendChild(el('div', { id: 'trTray', class: 'tr-tray', hidden: '' }));
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && panel) closePanel(); });

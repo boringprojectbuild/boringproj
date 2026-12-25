@@ -738,6 +738,15 @@
       border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,0.55); font-size: 13px; color-scheme: dark; }
     .tr-panel header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 14px 16px;
       border-bottom: 1px solid rgba(128,128,128,0.25); }
+    .tr-panel header { cursor: move; user-select: none; touch-action: none; }
+    .tr-panel header button { cursor: pointer; }
+    .tr-grip { position: absolute; z-index: 2; touch-action: none; }
+    .tr-grip-n, .tr-grip-s { left: 12px; right: 12px; height: 7px; cursor: ns-resize; }
+    .tr-grip-e, .tr-grip-w { top: 12px; bottom: 12px; width: 7px; cursor: ew-resize; }
+    .tr-grip-n { top: -1px; } .tr-grip-s { bottom: -1px; } .tr-grip-e { right: -1px; } .tr-grip-w { left: -1px; }
+    .tr-grip-ne, .tr-grip-nw, .tr-grip-se, .tr-grip-sw { width: 14px; height: 14px; }
+    .tr-grip-ne { top: -1px; right: -1px; cursor: nesw-resize; } .tr-grip-sw { bottom: -1px; left: -1px; cursor: nesw-resize; }
+    .tr-grip-nw { top: -1px; left: -1px; cursor: nwse-resize; } .tr-grip-se { bottom: -1px; right: -1px; cursor: nwse-resize; }
     .tr-panel h3 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
     .tr-sub, .tr-hint, .tr-label { color: #9a9994; font-size: 11.5px; }
     .tr-panel-body { overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 16px; }
@@ -759,7 +768,7 @@
     .tr-panel textarea { resize: vertical; }
     .tr-panel option { background: #1b1b1b; color: #F5F5F3; }
     .tr-panel :disabled { opacity: 0.55; }
-    .tr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
     .tr-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
     .tr-wide { grid-column: 1 / -1; }
     .tr-two { display: grid; grid-template-columns: 1fr 150px; gap: 8px; }
