@@ -8,9 +8,7 @@
   const TEAM = [
     { name: 'Joseph', email: 'boringprj210@gmail.com' },
     { name: 'Alex', email: '' },
-    { name: 'Jose', email: '' },
-    { name: 'Gabriel', email: 'gabeguti2020@gmail.com' },
-    { name: 'Joseph Mata', email: 'josephmata14@gmail.com' }
+    { name: 'Jose', email: '' }
   ];
 
   // [plan, monthly fee, setup fee] from the 2027 plan.
