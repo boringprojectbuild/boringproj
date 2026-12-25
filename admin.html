@@ -988,6 +988,7 @@
       .header-icon-btn { display: none; }
     }
   </style>
+  <link rel="stylesheet" href="portal-tracker.css">
 <!-- Meta Pixel Code -->
 <script>
 !function(f,b,e,v,n,t,s)
@@ -1381,30 +1382,59 @@ src="https://www.facebook.com/tr?id=1010233811838344&ev=PageView&noscript=1"
         <div class="leads-layout">
           <div class="leads-main">
             <div class="chart-card leads-table-card">
-              <div class="chart-title">Leads — Shared Team Table</div>
-              <div class="chart-subtitle">Everyone sees everyone's leads — avoid double-working the same business.</div>
-
-              <div class="leads-table-scroll">
-                <table class="leads-table">
-                  <thead>
-                    <tr>
-                      <th>Business Name</th>
-                      <th>Industry</th>
-                      <th>Phone</th>
-                      <th>Email</th>
-                      <th>Stage</th>
-                      <th>Notes</th>
-                      <th>Added By</th>
-                      <th>Date Added</th>
-                      <th>Comments</th>
-                    </tr>
-                  </thead>
-                  <tbody id="leadsTableBody">
-                    <tr><td colspan="9" style="text-align:center; color:rgba(245,245,243,0.35); padding:24px;">Loading leads...</td></tr>
-                  </tbody>
-                </table>
+            <div class="tr-top">
+              <div class="tr-tabs" role="tablist" aria-label="Sales tracker">
+                <button class="tr-tab" role="tab" data-tab="start" aria-selected="false">Start Here</button>
+                <button class="tr-tab" role="tab" data-tab="leads" aria-selected="true">Leads</button>
+                <button class="tr-tab" role="tab" data-tab="clients" aria-selected="false">Clients</button>
+                <button class="tr-tab" role="tab" data-tab="score" aria-selected="false">Scorecard</button>
+                <button class="tr-tab" role="tab" data-tab="prices" aria-selected="false">Price List</button>
               </div>
+              <button class="tr-btn" id="trThreadToggle" type="button">Hide team thread</button>
+            </div>
 
+            <div class="tr-pane" id="tr-start" hidden>
+              <div class="tr-doc">
+                <p><b>Every day.</b> Open Leads, set the filter to Due today or overdue, and work those first.</p>
+                <p><b>After every contact.</b> Update Stage, Last contact, Touches, Next step and Next follow-up the same day.</p>
+                <p><b>Lead window.</b> Click a business name to see everything about it, email, call, schedule, record and log what happened.</p>
+                <p><b>Saving.</b> Every cell saves as soon as you leave it. Grey columns fill themselves in.</p>
+                <p><b>Claiming a lead.</b> Pick your name under Assigned to. Then you can edit it.</p>
+                <p><b>The 9-touch rule.</b> Plan on 9 touches to close: calls, texts, emails and visits. Add one to Touches each time and always set the next follow-up. The goal of a call is the relationship, not a close over the phone.</p>
+                <p><b>A no today.</b> "Not now" goes to Nurture, not Lost. Keep checking in so they know who to call when they are ready. If they ask us to stop, mark Lost and stop.</p>
+                <p><b>When you win.</b> Pick the Plan interest, then set Stage to Won. The business is added to Clients for you.</p>
+                <p><b>Fridays.</b> Fill in Calls, Meetings and Quotes on Scorecard. Closes count themselves from the clients you can see.</p>
+                <p><b>Rules.</b> Lead with one flag. No leads from a current or past employer.</p>
+                <p><b>Stages</b></p>
+                <ul id="trStageList"></ul>
+              </div>
+            </div>
+
+            <div class="tr-pane" id="tr-leads">
+              <div class="tr-bar">
+                <input type="search" id="trSearch" placeholder="Search leads" aria-label="Search leads">
+                <select id="trStage" aria-label="Filter by stage"></select>
+                <select id="trWho" aria-label="Filter by assigned person"></select>
+                <select id="trStatus" aria-label="Filter by follow-up status">
+                  <option value="">All follow-ups</option>
+                  <option value="due">Due today or overdue</option>
+                  <option value="Set a date">Set a date</option>
+                  <option value="Upcoming">Upcoming</option>
+                  <option value="Closed">Closed</option>
+                </select>
+                <select id="trAge" aria-label="Filter by time in business">
+                  <option value="">Any age</option>
+                  <option value="new">New businesses only</option>
+                </select>
+                <span class="tr-count" id="trCount"></span>
+                <button class="tr-btn" id="trExport" type="button">Export CSV</button>
+              </div>
+              <div class="tr-scroll">
+                <table class="tr-table tr-leads"><thead id="trLeadsHead"></thead><tbody id="trLeadsBody"></tbody></table>
+                <p class="tr-empty" id="trEmpty">No leads to show.</p>
+              </div>
+              <details class="tr-addwrap">
+                <summary>+ Add Lead</summary>
               <form class="add-lead-form" id="addLeadForm">
                 <input type="text" id="newBusinessName" placeholder="Business name" required class="full-span">
                 <input type="text" id="newIndustry" placeholder="Industry">
@@ -1435,7 +1465,36 @@ src="https://www.facebook.com/tr?id=1010233811838344&ev=PageView&noscript=1"
                 <div class="add-lead-error" id="addLeadError"></div>
                 <button type="submit" class="add-lead-submit">+ Add Lead</button>
               </form>
+              </details>
+              <datalist id="trIndustries"></datalist>
             </div>
+
+            <div class="tr-pane" id="tr-clients" hidden>
+              <div class="tr-bar"><span class="tr-count" id="trClientsTotal"></span></div>
+              <div class="tr-scroll">
+                <table class="tr-table" id="trClientsTable"><tbody id="trClientsBody"></tbody></table>
+                <p class="tr-empty" id="trClientsEmpty">No clients yet.</p>
+              </div>
+              <form class="tr-add" id="trAddClient">
+                <input name="businessName" placeholder="Business name" required aria-label="Business name">
+                <select name="plan" required aria-label="Plan"></select>
+                <input name="startDate" type="date" aria-label="Start date">
+                <select name="closedBy" aria-label="Closed by"></select>
+                <button type="submit">+ Add Client</button>
+              </form>
+            </div>
+
+            <div class="tr-pane" id="tr-score" hidden>
+              <div class="tr-bar"><span class="tr-count">Q1 2027 team targets: 30 meetings, 6 clients.</span></div>
+              <div class="tr-scroll"><table class="tr-table" id="trScoreTable"><tbody id="trScoreBody"></tbody></table></div>
+            </div>
+
+            <div class="tr-pane" id="tr-prices" hidden>
+              <div class="tr-scroll"><table class="tr-table" id="trPriceTable"></table></div>
+            </div>
+
+            <div class="tr-toast" id="trToast" role="status"></div>
+          </div>
           </div>
 
           <div class="chart-card thread-rail">
@@ -1871,7 +1930,7 @@ Boring Project
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-    import { getFirestore, collection, doc, getDoc, setDoc, addDoc, onSnapshot, orderBy, query, where, serverTimestamp, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+    import { getFirestore, collection, doc, getDoc, setDoc, addDoc, onSnapshot, orderBy, query, where, serverTimestamp, updateDoc, deleteDoc, arrayUnion } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
     import { getAuth, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
     const firebaseConfig = {
@@ -1886,6 +1945,11 @@ Boring Project
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
     const auth = getAuth(app);
+
+    // portal-tracker.js is a plain script and reaches Firestore through these.
+    window.db = db;
+    window.firestoreModules = {
+      collection, doc, getDoc, setDoc, addDoc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, deleteDoc, where, arrayUnion };
 
     // ── Netlify Identity → Firebase Auth bridge, needed only to satisfy
     // Firestore rules for the Reps and Leads views below. Independent of
@@ -2176,7 +2240,8 @@ Boring Project
     function startLeadsAndThread() {
       if (leadsAndThreadStarted) return;
       leadsAndThreadStarted = true;
-      initLeadsTable();
+      window.initSalesTracker({ role: CURRENT_ROLE, email: CURRENT_EMAIL, name: CURRENT_NAME });
+      initPipelineStat();
       initTeamThread();
     }
 
@@ -2195,85 +2260,18 @@ Boring Project
       return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' · ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
     }
 
-    function initLeadsTable() {
-      const tbody = document.getElementById('leadsTableBody');
-
+    function initPipelineStat() {
       onSnapshot(collection(db, 'leads'), (snapshot) => {
         const pipelineEl = document.getElementById('stat-pipeline');
-        if (pipelineEl) {
-          let open = 0;
-          snapshot.forEach(d => { const st = d.data().stage; if (st !== 'Won' && st !== 'Dead') open++; });
-          pipelineEl.textContent = open;
-        }
-        if (snapshot.empty) {
-          tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:rgba(245,245,243,0.35); padding:24px;">No leads yet - add the first one below.</td></tr>';
-          return;
-        }
-
-        const rows = [];
-        snapshot.forEach(docSnap => rows.push(Object.assign({ id: docSnap.id }, docSnap.data())));
-        rows.sort((a, b) => (b.dateAdded || '').localeCompare(a.dateAdded || ''));
-
-        tbody.innerHTML = '';
-        rows.forEach(lead => {
-          const isOwner = lead.addedByEmail === CURRENT_EMAIL;
-          const canEdit = isOwner || CURRENT_ROLE === 'admin';
-
-          const tr = document.createElement('tr');
-          tr.innerHTML =
-            '<td style="font-weight:600;">' + esc(lead.businessName) + '</td>' +
-            '<td>' + esc(lead.industry) + '</td>' +
-            '<td>' + esc(lead.phone) + '</td>' +
-            '<td>' + esc(lead.email) + '</td>' +
-            '<td></td>' +
-            '<td class="notes-cell" title="' + esc(lead.notes) + '">' + esc(lead.notes) + '</td>' +
-            '<td><span class="owner-pill"><span class="owner-dot"></span>' + esc(lead.addedByName || lead.addedByEmail) + '</span></td>' +
-            '<td>' + esc(lead.dateAdded) + '</td>' +
-            '<td></td>';
-
-          const stageTd = tr.children[4];
-          const select = document.createElement('select');
-          select.className = 'stage-select';
-          ['Not Contacted', 'Reached Out', 'Interested', 'Meeting set', 'Proposal Sent', 'Won', 'Dead', 'Nurture'].forEach(s => {
-            const opt = document.createElement('option');
-            opt.value = s; opt.textContent = s;
-            if (lead.stage === s) opt.selected = true;
-            select.appendChild(opt);
-          });
-          select.disabled = !canEdit;
-          select.addEventListener('change', () => updateLeadStage(lead.id, select.value));
-          stageTd.appendChild(select);
-
-          const commentsTd = tr.children[8];
-          const btn = document.createElement('button');
-          btn.className = 'comment-btn';
-          btn.innerHTML = '💬';
-          btn.addEventListener('click', () => alert('Per-lead comment threads are next on the build list. Use the Team Thread on the right for now.'));
-          commentsTd.appendChild(btn);
-
-          tbody.appendChild(tr);
-        });
+        if (!pipelineEl) return;
+        let open = 0;
+        snapshot.forEach(d => { const st = d.data().stage; if (st !== 'Won' && st !== 'Dead') open++; });
+        pipelineEl.textContent = open;
       });
     }
 
     const fieldText = id => document.getElementById(id).value.trim();
     const fieldNumber = id => fieldText(id) === '' ? null : Number(fieldText(id));
-    // Lead text can come from outside sources, so escape it before it goes into the page.
-    const esc = v => String(v || '').replace(/[&<>"']/g, c =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-    async function updateLeadStage(leadId, newStage) {
-      try {
-        await updateDoc(doc(db, 'leads', leadId), {
-          stage: newStage,
-          wonAt: newStage === 'Won' ? serverTimestamp() : null
-        });
-      } catch (err) {
-        console.error('Failed to update stage:', err);
-        alert('Could not update - you may not be the owner of this lead.');
-      }
-    }
-
     document.getElementById('addLeadForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const errEl = document.getElementById('addLeadError');
@@ -2926,6 +2924,7 @@ Boring Project
     });
   </script>
 
+  <script src="portal-tracker.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </body>
 </html>

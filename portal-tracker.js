@@ -1018,7 +1018,7 @@
     options($('trWho'), TEAM.map(p => p.name).concat('Unassigned'), '', 'Everyone');
     ['trSearch', 'trStage', 'trWho', 'trStatus', 'trAge'].forEach(id => $(id).addEventListener('input', renderLeads));
     $('trExport').addEventListener('click', exportCsv);
-    $('trAddLead').addEventListener('submit', addLead);
+    if ($('trAddLead')) $('trAddLead').addEventListener('submit', addLead);
     $('trLeadsBody').addEventListener('focusout', () => setTimeout(renderLeads, 0));
 
     $('trClientsTable').prepend(th(['Business name', 'Plan', 'Closed by', 'Start date', 'Monthly fee',
